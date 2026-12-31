@@ -17,9 +17,11 @@ namespace Spine.Instancing
                 "If enabled, AnimationState uses unscaled game time (Time.unscaledDeltaTime), " +
                     "running animations independent of e.g. game pause (Time.timeScale). " +
                     "Instance SkeletonAnimation.timeScale will still be applied.");
+            public readonly GUIContent ForceRenderDepthLabel = new GUIContent("Force Render Depth", "If enabled, the skeleton is drawn in the Spine depth pass (SpineDepthOnly) through SpineInstancingDepthFeature.");
+            public readonly GUIContent RendererPriorityLabel = new GUIContent("Renderer Priority", "Renderer.rendererPriority. Controls sort order among renderers with the same sorting layer and order.");
             public readonly GUIContent DataAssetLabel = new GUIContent("SkeletonInstanceData Asset");
             public readonly GUIContent InitialAnimationLabel = new GUIContent("Initial Animation");
-            public readonly string NoInstancingAssetWarning = "ÐèÒªÉèÖÃ Instancing Data Asset!";
+            public readonly string NoInstancingAssetWarning = "éœ€è¦è®¾ç½® Instancing Data Asset!";
             public readonly string ReloadButtonString = "Reload";
             public GUILayoutOption reloadButtonWidth;
             public GUILayoutOption ReloadButtonWidth { get { return reloadButtonWidth = reloadButtonWidth ?? GUILayout.Width(GUI.skin.label.CalcSize(new GUIContent(ReloadButtonString)).x + 20); } }
@@ -32,6 +34,8 @@ namespace Spine.Instancing
         SerializedProperty loop;
         SerializedProperty timeScale;
         SerializedProperty unscaledTime;
+        SerializedProperty forceRenderDepth;
+        SerializedProperty rendererPriority;
         SpineInspectorUtility.SerializedSortingProperties sortingProperties;
 
         SkeletonInstancing component;
@@ -49,9 +53,11 @@ namespace Spine.Instancing
             loop = serializedObject.FindProperty("loop");
             timeScale = serializedObject.FindProperty("timeScale");
             unscaledTime = serializedObject.FindProperty("unscaledTime");
+            forceRenderDepth = serializedObject.FindProperty("forceRenderDepth");
 
             SerializedObject renderersSerializedObject = SpineInspectorUtility.GetRenderersSerializedObject(serializedObject); // Allows proper multi-edit behavior.
             sortingProperties = new SpineInspectorUtility.SerializedSortingProperties(renderersSerializedObject);
+            rendererPriority = renderersSerializedObject.FindProperty("m_RendererPriority");
 
             if (component.dataAsset != null)
             {
@@ -84,9 +90,10 @@ namespace Spine.Instancing
             {
                 return;
             }
-            var track = component.animationSate?.GetCurrent();
-            int frame = track == null? 0 : track.GetAnimatedData().prevFrame;
-            DrawBones(component.transform, skeletonInstancingData, frame);
+            var animationState = component.animationSate;
+            var track = animationState == null ? null : animationState.GetCurrent();
+            int frame = track == null ? 0 : (int)track.curFrame;
+            DrawBones(component.transform, skeletonInstancingData, component.flipX, frame);
         }
 
         public override void OnInspectorGUI()
@@ -109,8 +116,16 @@ namespace Spine.Instancing
                 }
             }
             SpineInspectorUtility.SortingPropertyFields(sortingProperties, applyModifiedProperties: true);
+            if (rendererPriority != null)
+            {
+                EditorGUI.BeginChangeCheck();
+                EditorGUILayout.PropertyField(rendererPriority, styles.RendererPriorityLabel);
+                if (EditorGUI.EndChangeCheck())
+                    sortingProperties.ApplyModifiedProperties();
+            }
             TrySetAnimation(component);
 
+            bool forceRenderDepthChanged = false;
             if (this.component.valid)
             {
                 EditorGUI.BeginChangeCheck();
@@ -121,7 +136,7 @@ namespace Spine.Instancing
                     {
                         animationName.stringValue = null;
                     }
-                    else 
+                    else
                     {
                         animationName.stringValue = animationNames[animationIndex];
                     }
@@ -130,9 +145,16 @@ namespace Spine.Instancing
                 EditorGUILayout.PropertyField(loop, styles.LoopLabel);
                 EditorGUILayout.PropertyField(timeScale, styles.TimeScaleLabel);
                 EditorGUILayout.PropertyField(unscaledTime, styles.UnscaledTimeLabel);
+                EditorGUI.BeginChangeCheck();
+                EditorGUILayout.PropertyField(forceRenderDepth, styles.ForceRenderDepthLabel);
+                forceRenderDepthChanged = EditorGUI.EndChangeCheck();
             }
 
             serializedObject.ApplyModifiedProperties();
+            if (forceRenderDepthChanged && component.valid)
+            {
+                component.UpdateForceRenderDepth();
+            }
         }
 
         static void ReinitializeComponent(SkeletonInstancing component)
@@ -168,11 +190,11 @@ namespace Spine.Instancing
                     if (state != null) 
                         state.ClearTrack();
                 }
-                var animationName = animationNames[animationIndex];
-                var animationToUse = this.component.instanceData.FindAnimation(animationName);
+                Animation animationToUse = animationIndex > 0 ? this.component.instanceData.FindAnimation(animationNames[animationIndex]) : null;
+                bool animationValid = animationToUse != null && animationToUse.IsValid;
                 if (!Application.isPlaying)
                 {
-                    if (animationToUse.IsValid)
+                    if (animationValid)
                     {
                         component.animationSate.SetAnimation(animationToUse, loop.boolValue);
                     }
@@ -180,7 +202,7 @@ namespace Spine.Instancing
                 }
                 else
                 {
-                    if (animationToUse.IsValid)
+                    if (animationValid)
                         state.SetAnimation(animationToUse, loop.boolValue);
                     else
                         state.ClearTrack();
@@ -189,24 +211,18 @@ namespace Spine.Instancing
 
         }
 
-        public static void DrawBones(Transform transform, SkeletonInstancingData instanceData, int frame = 0, float positionScale = 1f,
+        public static void DrawBones(Transform transform, SkeletonInstancingData instanceData, bool flipX = false, int frame = 0, float positionScale = 1f,
               Vector2? positionOffset = null)
         {
             if (UnityEngine.Event.current.type != EventType.Repaint) return;
 
-            Vector2 offset = positionOffset == null ? Vector2.zero : positionOffset.Value;
-            float boneScale = 1.8f; // Draw the root bone largest;
+            if (!instanceData.hasAttackBone) return;
 
-            DrawCrosshairs2D(transform.TransformPoint(instanceData.GetBoneTransform(0, frame).GetPosition()), 0.08f, positionScale);
+            var boneTransform = instanceData.GetBoneLocalTransform("attack", frame, flipX);
+            var boneLength = instanceData.GetBoneLength(0);
 
-            var boneCount = instanceData.GetBoneCount();
-            for (int i = 0; i < boneCount; i++)
-            {
-                var boneTransform = instanceData.GetBoneTransform(i, frame);
-                var boneLength = instanceData.GetBoneLength(i);
-                DrawBone(transform, boneTransform, boneLength, boneScale);
-                boneScale = 1f;
-            }
+            DrawCrosshairs2D(transform.TransformPoint(boneTransform.GetPosition()), 0.08f, positionScale);
+            DrawBone(transform, boneTransform, boneLength, 1.8f);
         }
 
         static void DrawCrosshairs2D(Vector3 position, float scale, float skeletonRenderScale = 1f)
@@ -245,11 +261,11 @@ namespace Spine.Instancing
         {
             //var worldPostion = boneTarnsform.GetPosition();
             var a = boneTarnsform.m00;
-            var b = boneTarnsform.m10;
-            var c = boneTarnsform.m01;
+            var b = boneTarnsform.m01;
+            var c = boneTarnsform.m10;
             var d = boneTarnsform.m11;
-            var wroldX = boneTarnsform.m30;
-            var worldY = boneTarnsform.m31;
+            var wroldX = boneTarnsform.m03;
+            var worldY = boneTarnsform.m13;
             var worldRotationX = Spine.MathUtils.Atan2Deg(c, a);
             var worldScaleX = (float)Math.Sqrt(a * a + c * c);
 
