@@ -52,28 +52,6 @@ namespace Spine.Instancing
         }
     }
 
-    public struct Animation 
-    {
-        public string name { get; private set; }
-        public int fps { get; private set; }
-        public int frameOffset { get; private set; }
-        public int frameCount { get; private set; }
-        public float duration { get; private set; }
-        public float frameInterval { get; private set; }
-
-        public Animation(string animationName,int fps,int frameOffset,int frameCount)
-        {
-            this.name = animationName;
-            this.fps = fps;
-            this.frameOffset = frameOffset;
-            this.frameCount = frameCount;
-            frameInterval = 1.0f / fps;
-            duration = (frameCount  -1)* frameInterval;
-        }
-
-        public bool IsValid => frameCount > 1;
-    }
-
     public class AnimationState
     {
         public float timeScale = 1;

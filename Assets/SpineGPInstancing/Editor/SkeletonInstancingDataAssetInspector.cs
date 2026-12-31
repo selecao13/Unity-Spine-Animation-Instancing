@@ -18,7 +18,7 @@ namespace Spine.Instancing
         SkeletonInstancingDataAsset targetSkeletonInstancingDataAsset;
         SkeletonInstancingData targetSkeletonInstacingData;
         bool showAnimationList;
-        bool showAnimationTexture;
+        bool showVertextAnimationTexture;
         bool showUVAnimationTexture;
         bool showVertexColorAnimationTexutre;
         GameObject previewGameObject;
@@ -122,16 +122,23 @@ namespace Spine.Instancing
                     }
                 }
 
-                if (targetSkeletonInstacingData.boneTexture != null)
+                if (targetSkeletonInstacingData.vertextAnimTexture != null)
                 {
-                    showAnimationTexture = EditorGUILayout.Foldout(showAnimationTexture, new GUIContent("Bone Texture", Icons.image));
-                    if (showAnimationTexture)
+                    showVertextAnimationTexture = EditorGUILayout.Foldout(showVertextAnimationTexture, new GUIContent("Vertex Animation Texture", Icons.image));
+                    if (showVertextAnimationTexture)
                     {
-                        var animTexutre = targetSkeletonInstacingData.boneTexture;
+                        var animTexutre = targetSkeletonInstacingData.vertextAnimTexture;
+                        EditorGUILayout.LabelField("Height: " + animTexutre.height + " Width: " + animTexutre.width);
                         var rect = EditorGUILayout.GetControlRect(GUILayout.Height(animTexutre.height), GUILayout.Width(animTexutre.width));
                         EditorGUI.DrawTextureTransparent(rect, animTexutre);
                     }
                 }
+
+                if (targetSkeletonInstacingData.hasAttackBone && targetSkeletonInstacingData.attackBoneMatrices != null)
+                {
+                    EditorGUILayout.LabelField("Attack Bone Frames: " + targetSkeletonInstacingData.attackBoneMatrices.Length);
+                }
+
                 if (targetSkeletonInstacingData.vertexColorTexture != null)
                 {
                     showVertexColorAnimationTexutre = EditorGUILayout.Foldout(showVertexColorAnimationTexutre, new GUIContent("Vertex Color Texture", Icons.image));
