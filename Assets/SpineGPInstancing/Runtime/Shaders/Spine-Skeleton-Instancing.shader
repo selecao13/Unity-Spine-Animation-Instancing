@@ -59,8 +59,8 @@ Shader "Spine/Skeleton-Instancing" {
 			#pragma shader_feature _ _STRAIGHT_ALPHA_INPUT
 			#pragma shader_feature _ _USE_STONE
 			#pragma shader_feature _ _USE_GRAY
-			#pragma shader_feature _ _UV_ANIM
-			#pragma shader_feature _ _VERTEX_COLOR_ANIM
+			#pragma multi_compile _ _UV_ANIM
+			#pragma multi_compile _ _VERTEX_COLOR_ANIM
 			#pragma vertex SpineInstanceVertex
 			#pragma fragment frag
 
@@ -127,8 +127,8 @@ Shader "Spine/Skeleton-Instancing" {
 			#define USE_URP
 
 			#pragma multi_compile_instancing
-			#pragma shader_feature _ _UV_ANIM
-			#pragma shader_feature _ _VERTEX_COLOR_ANIM
+			#pragma multi_compile _ _UV_ANIM
+			#pragma multi_compile _ _VERTEX_COLOR_ANIM
 			#pragma vertex SpineInstanceVertex
 			#pragma fragment frag
 

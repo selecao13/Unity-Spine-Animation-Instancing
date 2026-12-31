@@ -212,7 +212,7 @@ namespace Spine.Instancing
             var from = currentEntry.mixingFrom;
             if (from != null && currentEntry.mixDuration > 0f)
             {
-                var mixProgress = currentEntry.mixTime / currentEntry.mixDuration;
+                var mixProgress = Mathf.Clamp01(currentEntry.mixTime / currentEntry.mixDuration);
                 m_materialBlock.SetFloat("PreAnimIndex", from.curFrame);
                 m_materialBlock.SetFloat("TransitionProgress", mixProgress);
             }
@@ -268,9 +268,17 @@ namespace Spine.Instancing
             var animationTime = entry.animationTime;
             if (entry.animation.events != null)
             {
+                // On a loop wrap animationTime jumps back to a small value while animationLast is near
+                // duration; fire events in [animationLast, duration) and [0, animationTime) instead of
+                // losing them to the animationLast <= e.time < animationTime window.
+                var lastTime = entry.animationLast;
+                bool wrapped = entry.isLoop && lastTime >= 0f && animationTime < lastTime;
                 foreach (var e in entry.animation.events)
                 {
-                    if (e.time >= entry.animationLast && e.time < animationTime)
+                    bool fire = wrapped
+                        ? (e.time >= lastTime || e.time < animationTime)
+                        : (e.time >= lastTime && e.time < animationTime);
+                    if (fire)
                     {
                         m_eventQueue.Event(entry, e);
                     }
