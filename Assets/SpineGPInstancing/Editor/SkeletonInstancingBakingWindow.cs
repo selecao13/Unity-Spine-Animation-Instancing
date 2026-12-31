@@ -1,6 +1,7 @@
 using Spine;
 using Spine.Unity;
 using Spine.Unity.Editor;
+using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 using Editor = UnityEditor.Editor;
@@ -37,6 +38,9 @@ namespace Spine.Instancing
 		bool showPhysicsSettings = true;
 		SkeletonInstancingPhysicsBakeSettings physicsBakeSettings;
 		PhysicsBakeSettings physicsSettings = new PhysicsBakeSettings();
+		bool showBakeBones = true;
+		Vector2 bakeBoneScroll;
+		readonly List<string> bakeBoneNames = new List<string>();
 
 		SerializedObject so;
 		Skin bakeSkin;
@@ -45,6 +49,7 @@ namespace Spine.Instancing
 		void DataAssetChanged()
 		{
 			bakeSkin = null;
+			bakeBoneNames.Clear();
 		}
 
 		void OnGUI()
@@ -106,6 +111,44 @@ namespace Spine.Instancing
 				flipY = EditorGUILayout.Toggle("FlipY", flipY);
 				bakeFPS = EditorGUILayout.IntField("Bake FPS", bakeFPS);
 				slotZSpacing = EditorGUILayout.Slider(new GUIContent("Slot Z Spacing", "相邻 slot 之间的 Z 轴距离。通常使用负值，避免绘制顺序相同的网格发生深度冲突。"), slotZSpacing, -0.1f, 0f);
+				showBakeBones = EditorGUILayout.Foldout(showBakeBones, new GUIContent("Bake Bones", "勾选需要烘焙逐帧骨骼信息的骨骼（可多选）。未勾选时不烘焙任何骨骼数据。"), true);
+				if (showBakeBones)
+				{
+					using (new SpineInspectorUtility.IndentScope())
+					{
+						using (new EditorGUILayout.HorizontalScope())
+						{
+							if (GUILayout.Button("Clear", GUILayout.Width(60)))
+							{
+								bakeBoneNames.Clear();
+							}
+							if (GUILayout.Button("Select All", GUILayout.Width(80)))
+							{
+								bakeBoneNames.Clear();
+								for (int i = 0; i < skeletonData.Bones.Count; i++)
+									bakeBoneNames.Add(skeletonData.Bones.Items[i].Name);
+							}
+							EditorGUILayout.LabelField("Selected: " + bakeBoneNames.Count + " / " + skeletonData.Bones.Count);
+						}
+						using (var scrollView = new EditorGUILayout.ScrollViewScope(bakeBoneScroll, GUILayout.MaxHeight(160f)))
+						{
+							bakeBoneScroll = scrollView.scrollPosition;
+							for (int i = 0; i < skeletonData.Bones.Count; i++)
+							{
+								var boneName = skeletonData.Bones.Items[i].Name;
+								bool selected = bakeBoneNames.Contains(boneName);
+								bool newSelected = EditorGUILayout.ToggleLeft(boneName, selected);
+								if (newSelected != selected)
+								{
+									if (newSelected)
+										bakeBoneNames.Add(boneName);
+									else
+										bakeBoneNames.Remove(boneName);
+								}
+							}
+						}
+					}
+				}
 				if (skeletonData.PhysicsConstraints.Count > 0)
 				{
 					bakePhysics = EditorGUILayout.Toggle(new GUIContent("Bake Physics", "烘焙时是否推进 Spine 动力学（物理约束）。关闭后约束不参与烘焙。"), bakePhysics);
@@ -161,19 +204,19 @@ namespace Spine.Instancing
 
 				if (SpineInspectorUtility.LargeCenteredButton(new GUIContent(string.Format("Bake Skeleton with Skin ({0})", (bakeSkin == null ? "default" : bakeSkin.Name)), prefabIcon)))
 				{
-					SkeletonInstancingBaker.Bake(skeletonDataAsset, new ExposedList<Skin>(new[] { bakeSkin }), bakeFPS, flipX, flipY, bakePhysics: bakePhysics, physicsSettings: physicsBakeSettings, slotZSpacing: slotZSpacing);
+					SkeletonInstancingBaker.Bake(skeletonDataAsset, new ExposedList<Skin>(new[] { bakeSkin }), bakeFPS, flipX, flipY, bakePhysics: bakePhysics, physicsSettings: physicsBakeSettings, slotZSpacing: slotZSpacing, bakeBoneNames: bakeBoneNames);
 				}
 
 				if (SpineInspectorUtility.LargeCenteredButton(new GUIContent(string.Format("Bake All ({0} skins)", skeletonData.Skins.Count), prefabIcon)))
 				{
-					SkeletonInstancingBaker.Bake(skeletonDataAsset, skeletonData.Skins, bakeFPS, flipX, flipY, bakePhysics: bakePhysics, physicsSettings: physicsBakeSettings, slotZSpacing: slotZSpacing);
+					SkeletonInstancingBaker.Bake(skeletonDataAsset, skeletonData.Skins, bakeFPS, flipX, flipY, bakePhysics: bakePhysics, physicsSettings: physicsBakeSettings, slotZSpacing: slotZSpacing, bakeBoneNames: bakeBoneNames);
 				}
 			}
 			else
 			{
 				if (SpineInspectorUtility.LargeCenteredButton(new GUIContent("Bake Skeleton", prefabIcon)))
 				{
-					SkeletonInstancingBaker.Bake(skeletonDataAsset, new ExposedList<Skin>(new[] { bakeSkin }), bakeFPS, flipX, flipY, bakePhysics: bakePhysics, physicsSettings: physicsBakeSettings, slotZSpacing: slotZSpacing);
+					SkeletonInstancingBaker.Bake(skeletonDataAsset, new ExposedList<Skin>(new[] { bakeSkin }), bakeFPS, flipX, flipY, bakePhysics: bakePhysics, physicsSettings: physicsBakeSettings, slotZSpacing: slotZSpacing, bakeBoneNames: bakeBoneNames);
 				}
 			}
 		}

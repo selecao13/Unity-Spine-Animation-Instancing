@@ -134,9 +134,10 @@ namespace Spine.Instancing
                     }
                 }
 
-                if (targetSkeletonInstacingData.hasAttackBone && targetSkeletonInstacingData.attackBoneMatrices != null)
+                if (targetSkeletonInstacingData.bakedBoneCount > 0)
                 {
-                    EditorGUILayout.LabelField("Attack Bone Frames: " + targetSkeletonInstacingData.attackBoneMatrices.Length);
+                    EditorGUILayout.LabelField("Baked Bones: " + targetSkeletonInstacingData.bakedBoneCount
+                        + (targetSkeletonInstacingData.boneMatrices != null ? "  Frames: " + targetSkeletonInstacingData.totalBoneFrameCount : "  (no per-frame data)"));
                 }
 
                 if (targetSkeletonInstacingData.vertexColorTexture != null)

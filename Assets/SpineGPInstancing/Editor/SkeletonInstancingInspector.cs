@@ -216,13 +216,19 @@ namespace Spine.Instancing
         {
             if (UnityEngine.Event.current.type != EventType.Repaint) return;
 
-            if (!instanceData.hasAttackBone) return;
+            var boneCount = instanceData.GetBoneCount();
+            if (boneCount <= 0) return;
 
-            var boneTransform = instanceData.GetBoneLocalTransform("attack", frame, flipX);
-            var boneLength = instanceData.GetBoneLength(0);
-
-            DrawCrosshairs2D(transform.TransformPoint(boneTransform.GetPosition()), 0.08f, positionScale);
-            DrawBone(transform, boneTransform, boneLength, 1.8f);
+            float boneScale = 1.8f; // Draw the first baked bone largest
+            for (int i = 0; i < boneCount; i++)
+            {
+                var boneTransform = instanceData.GetBoneLocalTransform(i, frame, flipX);
+                var boneLength = instanceData.GetBoneLength(i);
+                if (i == 0)
+                    DrawCrosshairs2D(transform.TransformPoint(boneTransform.GetPosition()), 0.08f, positionScale);
+                DrawBone(transform, boneTransform, boneLength, boneScale);
+                boneScale = 1f;
+            }
         }
 
         static void DrawCrosshairs2D(Vector3 position, float scale, float skeletonRenderScale = 1f)

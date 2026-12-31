@@ -21,9 +21,11 @@ namespace Spine.Instancing
             public int sequenceVertexCount;
             public List<Spine.Instancing.AnimationEvent> animationEvents;
             /// <summary>
-            /// attack 骨骼每帧矩阵（行0=(A,B,0,WorldX)，行1=(C,D,0,WorldY)），长度 = frameCount。
+            /// 烘焙骨骼逐帧矩阵（行0=(A,B,0,WorldX)，行1=(C,D,0,WorldY)），帧优先排列：
+            /// index = frame * bakedBoneCount + boneIndex，长度 = frameCount * bakedBoneCount。
             /// </summary>
-            public Matrix4x4[] attackBoneMatrices;
+            public Matrix4x4[] boneMatrices;
+            public int bakedBoneCount;
             public Color32[,] vertexColors;
             public Vector4[,] uvs;
 
@@ -35,7 +37,8 @@ namespace Spine.Instancing
         }
 
         /// <param name="slotZSpacing">相邻 slot 在烘焙网格中的 Z 间距。Spine 绘制顺序通常使用负值，让后绘制的 slot 更靠近相机。</param>
-        public static void Bake(SkeletonDataAsset skeletonDataAsset, ExposedList<Skin> skins, int fps, bool flipX, bool flipY, string outputPath = "", bool bakePhysics = true, SkeletonInstancingPhysicsBakeSettings physicsSettings = null, float slotZSpacing = InstacingMeshGenerator.Settings.DefaultZSpacing)
+        /// <param name="bakeBoneNames">需要烘焙逐帧变换数据的骨骼名称名单（烘焙窗口多选）。为空时不烘焙任何骨骼。</param>
+        public static void Bake(SkeletonDataAsset skeletonDataAsset, ExposedList<Skin> skins, int fps, bool flipX, bool flipY, string outputPath = "", bool bakePhysics = true, SkeletonInstancingPhysicsBakeSettings physicsSettings = null, float slotZSpacing = InstacingMeshGenerator.Settings.DefaultZSpacing, IReadOnlyList<string> bakeBoneNames = null)
         {
             if (skeletonDataAsset == null || skeletonDataAsset.GetSkeletonData(true) == null || skins == null || skins.Count == 0)
             {
@@ -53,6 +56,7 @@ namespace Spine.Instancing
             var skeletonJsonName = skeletonDataAsset.skeletonJSON.name;
             var dotIndex = skeletonJsonName.LastIndexOf('.');
             var skeletonName = dotIndex >= 0 ? skeletonJsonName.Substring(0, dotIndex) : skeletonJsonName;
+            var bakedBoneIndices = FindBakedBoneIndices(skeletonData, bakeBoneNames);
             foreach (Skin skin in skins)
             {
                 Skeleton skeleton = new Skeleton(skeletonData) { ScaleX = flipX ? -1 : 1, ScaleY = flipY ? -1 : 1 };
@@ -65,9 +69,8 @@ namespace Spine.Instancing
                 var needBakeUV = NeedBakeUV(skeletonData);
                 var meshAsset = BakeMesh(skeleton, skin, needBakeVertexColor, needBakeUV, skinOutputPath + ".mesh");
                 var matAsset = BakeMaterial(skin, skinOutputPath + ".mat");
-                var attackBoneIndex = FindAttackBoneIndex(skeleton);
-                var animationDataAsset = BakeAnimation(skeleton, skin, fps, meshAsset.vertexCount, needBakeVertexColor, needBakeUV, attackBoneIndex, skinOutputPath + "_AnimData.bytes", bakePhysics, physicsSettings);
-                var bonesData = BakeBoneData(skeleton, attackBoneIndex);
+                var animationDataAsset = BakeAnimation(skeleton, skin, fps, meshAsset.vertexCount, needBakeVertexColor, needBakeUV, bakedBoneIndices, skinOutputPath + "_AnimData.bytes", bakePhysics, physicsSettings);
+                var bonesData = BakeBoneData(skeleton, bakedBoneIndices);
                 var instancingDataAsset = ScriptableObject.CreateInstance<SkeletonInstancingDataAsset>();
                 instancingDataAsset.sharedMesh = meshAsset;
                 instancingDataAsset.sharedMaterial = matAsset;
@@ -103,19 +106,27 @@ namespace Spine.Instancing
             return matAsset;
         }
 
-        const string kAttackBoneName = "attack";
-
         /// <summary>
-        /// 查找 attack 骨骼在 skeleton.Bones 中的原始索引，未找到返回 -1。
+        /// 按烘焙窗口勾选的骨骼名单解析骨架中的骨骼索引（按骨架层级顺序）。未勾选返回空数组；不存在的名字给出警告。
         /// </summary>
-        static int FindAttackBoneIndex(Skeleton skeleton)
+        static int[] FindBakedBoneIndices(SkeletonData skeletonData, IReadOnlyList<string> boneNames)
         {
-            for (int i = 0; i < skeleton.Bones.Count; i++)
+            if (boneNames == null || boneNames.Count == 0)
+                return System.Array.Empty<int>();
+            var wanted = new HashSet<string>(boneNames);
+            var indices = new List<int>(boneNames.Count);
+            var bones = skeletonData.Bones;
+            for (int i = 0; i < bones.Count; i++)
             {
-                if (skeleton.Bones.Items[i].Data.Name == kAttackBoneName)
-                    return i;
+                if (wanted.Contains(bones.Items[i].Name))
+                {
+                    indices.Add(i);
+                    wanted.Remove(bones.Items[i].Name);
+                }
             }
-            return -1;
+            foreach (var missing in wanted)
+                Debug.LogWarning($"[SpineInstancingBake] Bone not found in skeleton, skipped: {missing}");
+            return indices.ToArray();
         }
 
         /// <summary>
@@ -265,8 +276,12 @@ namespace Spine.Instancing
                 }
             }
 
-            if (bakeData.attackBoneMatrices != null && steps < bakeData.attackBoneMatrices.Length)
-                bakeData.attackBoneMatrices[steps] = bakeData.attackBoneMatrices[0];
+            if (bakeData.boneMatrices != null && bakeData.bakedBoneCount > 0 && steps < bakeData.frameCount)
+            {
+                int boneCount = bakeData.bakedBoneCount;
+                for (int b = 0; b < boneCount; b++)
+                    bakeData.boneMatrices[steps * boneCount + b] = bakeData.boneMatrices[b];
+            }
 
             if (cfg.logDiagnostics)
             {
@@ -277,30 +292,32 @@ namespace Spine.Instancing
             }
         }
 
-        static BoneData[] BakeBoneData(Skeleton skeleton, int attackBoneIndex)
+        static BoneData[] BakeBoneData(Skeleton skeleton, int[] bakedBoneIndices)
         {
             ResetToUnconstrainedSetupPose(skeleton);
 
-            if (attackBoneIndex < 0)
+            if (bakedBoneIndices == null || bakedBoneIndices.Length == 0)
                 return new BoneData[0];
 
-            var bone = skeleton.Bones.Items[attackBoneIndex];
-            Matrix4x4 localToWorld = new Matrix4x4();
-            localToWorld.SetRow(0, new Vector4(bone.A, bone.B, 0, bone.WorldX));
-            localToWorld.SetRow(1, new Vector4(bone.C, bone.D, 0, bone.WorldY));
-            localToWorld.SetRow(2, new Vector4(0, 0, 1, 0));
-            localToWorld.SetRow(3, new Vector4(0, 0, 0, 1));
-
-            return new BoneData[]
+            var result = new BoneData[bakedBoneIndices.Length];
+            for (int i = 0; i < bakedBoneIndices.Length; i++)
             {
-                new BoneData()
+                var bone = skeleton.Bones.Items[bakedBoneIndices[i]];
+                Matrix4x4 localToWorld = new Matrix4x4();
+                localToWorld.SetRow(0, new Vector4(bone.A, bone.B, 0, bone.WorldX));
+                localToWorld.SetRow(1, new Vector4(bone.C, bone.D, 0, bone.WorldY));
+                localToWorld.SetRow(2, new Vector4(0, 0, 1, 0));
+                localToWorld.SetRow(3, new Vector4(0, 0, 0, 1));
+
+                result[i] = new BoneData()
                 {
-                    name = kAttackBoneName,
-                    index = 0,
+                    name = bone.Data.Name,
+                    index = i,
                     bindPose = localToWorld,
                     length = bone.Data.Length,
-                }
-            };
+                };
+            }
+            return result;
         }
 
         static Mesh BakeMesh(Skeleton skeleton, Skin skin, bool bakeColor, bool bakeSquence, string outputPath)
@@ -320,7 +337,7 @@ namespace Spine.Instancing
             return meshAsset;
         }
 
-        static TextAsset BakeAnimation(Skeleton skeleton, Skin skin, int fps, int rawVertexCount, bool bakeVertexColor, bool bakeUV, int attackBoneIndex, string outputPath, bool bakePhysics = true, SkeletonInstancingPhysicsBakeSettings physicsSettings = null)
+        static TextAsset BakeAnimation(Skeleton skeleton, Skin skin, int fps, int rawVertexCount, bool bakeVertexColor, bool bakeUV, int[] bakedBoneIndices, string outputPath, bool bakePhysics = true, SkeletonInstancingPhysicsBakeSettings physicsSettings = null)
         {
             // 无物理偏移的参考骨架：用于循环闭合时分离「动画作者姿态」和「物理偏移」
             Skeleton reference = null;
@@ -334,7 +351,7 @@ namespace Spine.Instancing
             {
                 var anim = skeleton.Data.Animations.Items[i];
                 var settings = physicsSettings != null ? physicsSettings.For(anim.Name) : new PhysicsBakeSettings();
-                var bakeData = BakeAnimation(skeleton, skin, anim, fps, rawVertexCount, bakeVertexColor, bakeUV, attackBoneIndex, bakePhysics, reference, settings);
+                var bakeData = BakeAnimation(skeleton, skin, anim, fps, rawVertexCount, bakeVertexColor, bakeUV, bakedBoneIndices, bakePhysics, reference, settings);
                 bakeDatas[i] = bakeData;
             }
             var vertextAnimTex = BuildVertextAnimationTexture(bakeDatas, rawVertexCount);
@@ -381,10 +398,18 @@ namespace Spine.Instancing
             writer.Write(bytes.Length);
             writer.Write(bytes);
 
-            // attack 骨骼数据：2D骨骼只需6个float(a,b,worldX,c,d,worldY)
-            writer.Write(attackBoneIndex >= 0);
-            if (attackBoneIndex >= 0)
+            // 烘焙骨骼数据（可多选）：int boneCount；若 > 0：逐骨骼 name + length；int totalFrameCount；
+            // 逐帧逐骨骼 6 float (a,b,worldX,c,d,worldY)
+            int bakedBoneCount = bakedBoneIndices != null ? bakedBoneIndices.Length : 0;
+            writer.Write(bakedBoneCount);
+            if (bakedBoneCount > 0)
             {
+                for (int b = 0; b < bakedBoneCount; b++)
+                {
+                    var boneData = skeleton.Bones.Items[bakedBoneIndices[b]].Data;
+                    writer.Write(boneData.Name);
+                    writer.Write(boneData.Length);
+                }
                 int totalFrameCount = 0;
                 for (int i = 0; i < bakeDatas.Length; i++)
                 {
@@ -393,16 +418,19 @@ namespace Spine.Instancing
                 writer.Write(totalFrameCount);
                 for (int i = 0; i < bakeDatas.Length; i++)
                 {
-                    var matrices = bakeDatas[i].attackBoneMatrices;
-                    for (int f = 0; f < matrices.Length; f++)
+                    var matrices = bakeDatas[i].boneMatrices;
+                    for (int f = 0; f < bakeDatas[i].frameCount; f++)
                     {
-                        var m = matrices[f];
-                        writer.Write(m.m00); // a
-                        writer.Write(m.m01); // b
-                        writer.Write(m.m03); // worldX
-                        writer.Write(m.m10); // c
-                        writer.Write(m.m11); // d
-                        writer.Write(m.m13); // worldY
+                        for (int b = 0; b < bakedBoneCount; b++)
+                        {
+                            var m = matrices[f * bakedBoneCount + b];
+                            writer.Write(m.m00); // a
+                            writer.Write(m.m01); // b
+                            writer.Write(m.m03); // worldX
+                            writer.Write(m.m10); // c
+                            writer.Write(m.m11); // d
+                            writer.Write(m.m13); // worldY
+                        }
                     }
                 }
             }
@@ -471,7 +499,7 @@ namespace Spine.Instancing
 
         static SkeletonAnimationBakeData BakeAnimation(Skeleton skeleton, Skin skin,
             Spine.Animation animation, int fps, int rawVertexCount,
-            bool bakeVertexColor = false, bool bakeUV = false, int attackBoneIndex = -1, bool bakePhysics = true,
+            bool bakeVertexColor = false, bool bakeUV = false, int[] bakedBoneIndices = null, bool bakePhysics = true,
             Skeleton reference = null, PhysicsBakeSettings settings = null)
         {
             if (settings == null)
@@ -508,7 +536,9 @@ namespace Spine.Instancing
             bakeData.fps = fps;
             bakeData.animationName = animation.Name;
             bakeData.frameCount = steps + 1;
-            bakeData.attackBoneMatrices = attackBoneIndex >= 0 ? new Matrix4x4[steps + 1] : null;
+            int bakedBoneCount = bakedBoneIndices != null ? bakedBoneIndices.Length : 0;
+            bakeData.bakedBoneCount = bakedBoneCount;
+            bakeData.boneMatrices = bakedBoneCount > 0 ? new Matrix4x4[(steps + 1) * bakedBoneCount] : null;
             bakeData.vertextBuffer = new Vector4[rawVertexCount, steps + 1];
             for (int i = 0; i <= steps; i++)
             {
@@ -524,16 +554,16 @@ namespace Spine.Instancing
                 StepFrame(skeleton, animation, previousTime, currentTime, physicsBase + currentTime, physics);
                 previousTime = currentTime;
 
-                // 只记录 attack 骨骼
-                if (attackBoneIndex >= 0)
+                // 记录勾选的烘焙骨骼
+                for (int b = 0; b < bakedBoneCount; b++)
                 {
-                    var bone = skeleton.Bones.Items[attackBoneIndex];
+                    var bone = skeleton.Bones.Items[bakedBoneIndices[b]];
                     Matrix4x4 transform = new Matrix4x4();
                     transform.SetRow(0, new Vector4(bone.A, bone.B, 0, bone.WorldX));
                     transform.SetRow(1, new Vector4(bone.C, bone.D, 0, bone.WorldY));
                     transform.SetRow(2, new Vector4(0, 0, 1, 0));
                     transform.SetRow(3, new Vector4(0, 0, 0, 1));
-                    bakeData.attackBoneMatrices[i] = transform;
+                    bakeData.boneMatrices[i * bakedBoneCount + b] = transform;
                 }
 
                 s_instanceMeshGenerator.Begin();

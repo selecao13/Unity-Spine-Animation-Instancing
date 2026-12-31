@@ -31,11 +31,13 @@ namespace Spine.Instancing
         public Animation[] animations;
 
         /// <summary>
-        /// attack 骨骼每帧矩阵，按动画顺序连续排列。
-        /// 通过 Animation.frameOffset + localFrame 索引。
+        /// 烘焙骨骼的逐帧矩阵（行0=(A,B,0,WorldX)，行1=(C,D,0,WorldY)），帧优先排列：
+        /// index = frame * bakedBoneCount + boneIndex。frame 为全局帧（frameOffset + localFrame）。
         /// </summary>
-        public Matrix4x4[] attackBoneMatrices { get; private set; }
-        public bool hasAttackBone { get; private set; }
+        public Matrix4x4[] boneMatrices { get; private set; }
+        public int bakedBoneCount { get; private set; }
+        public int totalBoneFrameCount { get; private set; }
+        public bool hasAttackBone => FindBoneIndex("attack") >= 0;
 
         public BoneData[] bonesData { get; private set; }
 
@@ -46,10 +48,10 @@ namespace Spine.Instancing
             try
             {
                 name = dataAsset.name;
+                bonesData = dataAsset.bonesData;
                 InitAnimationData(dataAsset.animationDataAsset.bytes);
                 sharedMaterial = dataAsset.sharedMaterial;
                 sharedMesh = dataAsset.sharedMesh;
-                bonesData = dataAsset.bonesData;
                 sharedMaterial.SetTexture(ANIM_TEX, vertextAnimTexture);
                 sharedMaterial.enableInstancing = true;
                 sharedMaterial.DisableKeyword("_VERTEX_COLOR_ANIM");
@@ -92,7 +94,9 @@ namespace Spine.Instancing
             sharedMaterial = null;
             sharedMesh = null;
             animations = null;
-            attackBoneMatrices = null;
+            boneMatrices = null;
+            bakedBoneCount = 0;
+            totalBoneFrameCount = 0;
             bonesData = null;
         }
 
@@ -156,10 +160,22 @@ namespace Spine.Instancing
             vertextAnimTexture.filterMode = FilterMode.Point;
             vertextAnimTexture.Apply();
 
-            // attack 骨骼数据：6 float/帧 (a,b,worldX,c,d,worldY) → 直接还原为 Matrix4x4
-            hasAttackBone = reader.ReadBoolean();
-            if (hasAttackBone)
+            // 烘焙骨骼数据（可选，可多选）：int boneCount；若 > 0：逐骨骼 name + length；int totalFrameCount；
+            // 逐帧逐骨骼 6 float (a,b,worldX,c,d,worldY) → 还原为帧优先的 Matrix4x4 数组
+            var bakedBoneCountRead = reader.ReadInt32();
+            string[] bakedBoneNames = null;
+            float[] bakedBoneLengths = null;
+            if (bakedBoneCountRead > 0)
             {
+                bakedBoneNames = new string[bakedBoneCountRead];
+                bakedBoneLengths = new float[bakedBoneCountRead];
+                for (int i = 0; i < bakedBoneCountRead; i++)
+                {
+                    bakedBoneNames[i] = reader.ReadString();
+                    bakedBoneLengths[i] = reader.ReadSingle();
+                }
+                bakedBoneCount = bakedBoneCountRead;
+
                 var totalFrameCount = reader.ReadInt32();
                 var maxExpectedFrames = 0;
                 for (int i = 0; i < animations.Length; i++)
@@ -169,27 +185,65 @@ namespace Spine.Instancing
                 if (totalFrameCount <= 0 || totalFrameCount > maxExpectedFrames)
                 {
                     Debug.LogError($"[SkeletonInstancingData] {name} Invalid totalFrameCount={totalFrameCount}, expected max={maxExpectedFrames}. The asset may need re-baking.");
-                    hasAttackBone = false;
+                    if (totalFrameCount > 0)
+                    {
+                        var skipBytes = (long)totalFrameCount * bakedBoneCountRead * 24;
+                        reader.BaseStream.Seek(skipBytes, SeekOrigin.Current);
+                    }
                 }
                 else
                 {
-                    attackBoneMatrices = new Matrix4x4[totalFrameCount];
-                    for (int i = 0; i < totalFrameCount; i++)
+                    totalBoneFrameCount = totalFrameCount;
+                    boneMatrices = new Matrix4x4[totalFrameCount * bakedBoneCountRead];
+                    for (int f = 0; f < totalFrameCount; f++)
                     {
-                        float a = reader.ReadSingle();
-                        float b = reader.ReadSingle();
-                        float worldX = reader.ReadSingle();
-                        float c = reader.ReadSingle();
-                        float d = reader.ReadSingle();
-                        float worldY = reader.ReadSingle();
-                        attackBoneMatrices[i] = new Matrix4x4(
-                            new Vector4(a, c, 0, 0),
-                            new Vector4(b, d, 0, 0),
-                            new Vector4(0, 0, 1, 0),
-                            new Vector4(worldX, worldY, 0, 1)
-                        );
+                        for (int b = 0; b < bakedBoneCountRead; b++)
+                        {
+                            float a = reader.ReadSingle();
+                            float b01 = reader.ReadSingle();
+                            float worldX = reader.ReadSingle();
+                            float c = reader.ReadSingle();
+                            float d = reader.ReadSingle();
+                            float worldY = reader.ReadSingle();
+                            boneMatrices[f * bakedBoneCountRead + b] = new Matrix4x4(
+                                new Vector4(a, c, 0, 0),
+                                new Vector4(b01, d, 0, 0),
+                                new Vector4(0, 0, 1, 0),
+                                new Vector4(worldX, worldY, 0, 1)
+                            );
+                        }
                     }
                 }
+            }
+            else
+            {
+                bakedBoneCount = 0;
+                totalBoneFrameCount = 0;
+                boneMatrices = null;
+            }
+
+            // 合并字节中的骨骼名单与资产上的 bindPose（顺序一致且同名时保留资产 bindPose）
+            if (bakedBoneNames != null)
+            {
+                var parsedBones = new BoneData[bakedBoneNames.Length];
+                for (int i = 0; i < parsedBones.Length; i++)
+                {
+                    Matrix4x4 bindPose = Matrix4x4.identity;
+                    if (bonesData != null && i < bonesData.Length && bonesData[i].name == bakedBoneNames[i])
+                        bindPose = bonesData[i].bindPose;
+                    parsedBones[i] = new BoneData
+                    {
+                        name = bakedBoneNames[i],
+                        index = i,
+                        bindPose = bindPose,
+                        length = bakedBoneLengths[i],
+                    };
+                }
+                bonesData = parsedBones;
+            }
+            else
+            {
+                bonesData = null;
             }
 
             hasVertexColorAnim = reader.ReadBoolean();
@@ -242,18 +296,33 @@ namespace Spine.Instancing
             return bonesData.Length;
         }
 
-        public BoneData GetBone(string boneName)
+        public string GetBoneName(int boneIndex)
         {
-            if (bonesData == null)
+            if (bonesData == null || boneIndex < 0 || boneIndex >= bonesData.Length)
             {
-                return default;
+                return null;
+            }
+            return bonesData[boneIndex].name;
+        }
+
+        public int FindBoneIndex(string boneName)
+        {
+            if (bonesData == null || string.IsNullOrEmpty(boneName))
+            {
+                return -1;
             }
             for (int i = 0; i < bonesData.Length; i++)
             {
                 if (bonesData[i].name == boneName)
-                    return bonesData[i];
+                    return i;
             }
-            return default;
+            return -1;
+        }
+
+        public BoneData GetBone(string boneName)
+        {
+            var index = FindBoneIndex(boneName);
+            return index >= 0 ? bonesData[index] : default;
         }
 
         public Vector3 GetBoneWorldPos(string boneName, int frame)
@@ -262,48 +331,49 @@ namespace Spine.Instancing
             return boneTransform.GetPosition();
         }
 
+        /// <summary>
+        /// 返回烘焙骨骼在指定全局帧（动画内全局帧 = frameOffset + localFrame）的局部矩阵。
+        /// 未烘焙该骨骼时报错返回零矩阵；帧越界或无逐帧数据时退回烘焙的 setup 姿态（bindPose）。
+        /// </summary>
         public Matrix4x4 GetBoneLocalTransform(string boneName, int frame, bool flipX = false)
         {
-            if (!hasAttackBone || boneName != "attack")
+            var boneIndex = FindBoneIndex(boneName);
+            if (boneIndex < 0)
             {
-                Debug.LogError($"Only attack bone is available, requested: {boneName}");
+                Debug.LogError($"Bone is not baked: {boneName}");
                 return default;
             }
-            return GetAttackBoneLocalTransform(frame, flipX);
+            return GetBoneLocalTransform(boneIndex, frame, flipX);
         }
 
         public Matrix4x4 GetBoneLocalTransform(int boneIndex, int frame = 0, bool flipX = false)
         {
-            // boneIndex 只可能是 0（attack）
-            if (!hasAttackBone)
+            if (bonesData == null || boneIndex < 0 || boneIndex >= bonesData.Length)
             {
+                Debug.LogError($"Invalid baked bone index: {boneIndex}");
                 return default;
             }
-            if (frame == 0)
+            Matrix4x4 result;
+            if (boneMatrices == null || bakedBoneCount <= 0 || frame < 0 || frame >= totalBoneFrameCount)
             {
-                return bonesData != null && bonesData.Length > 0 ? bonesData[0].bindPose : default;
+                // 无逐帧数据（校验失败）或帧越界时退回 setup 姿态
+                result = bonesData[boneIndex].bindPose;
             }
-            return GetAttackBoneLocalTransform(frame, flipX);
+            else
+            {
+                result = boneMatrices[frame * bakedBoneCount + boneIndex];
+            }
+            if (flipX)
+            {
+                result.m03 = -result.m03;
+            }
+            return result;
         }
 
         // 兼容旧 API：原 GetBoneTransform(int boneIndex, int frame)
         public Matrix4x4 GetBoneTransform(int boneIndex, int frame = 0)
         {
             return GetBoneLocalTransform(boneIndex, frame, false);
-        }
-
-        Matrix4x4 GetAttackBoneLocalTransform(int frame, bool flipX)
-        {
-            if (attackBoneMatrices == null || frame < 0 || frame >= attackBoneMatrices.Length)
-            {
-                return default;
-            }
-            var result = attackBoneMatrices[frame];
-            if (flipX)
-            {
-                result.m03 = -result.m03;
-            }
-            return result;
         }
 
         public float GetBoneLength(int boneIndex)
