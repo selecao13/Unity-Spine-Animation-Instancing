@@ -1,0 +1,21 @@
+{
+    "name": "Spine.Instancing.Editor",
+    "rootNamespace": "",
+    "references": [
+        "spine-csharp",
+        "spine-unity",
+        "spine-unity-editor",
+        "Spine.Instancing"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

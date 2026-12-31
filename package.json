@@ -1,0 +1,33 @@
+{
+  "name": "com.selecao13.spine-instancing",
+  "version": "1.0.0",
+  "displayName": "Spine GPU Instancing",
+  "description": "GPU instancing (VAT - Vertex Animation Texture) animation baking and runtime for Spine skeletons. Supports attachment visibility, sequences, vertex colors, animation events, animation mixing, bone transform baking, physics constraints and optional URP depth rendering.",
+  "unity": "2023.2",
+  "keywords": [
+    "spine",
+    "instancing",
+    "gpu",
+    "vat",
+    "vertex animation texture",
+    "animation",
+    "urp"
+  ],
+  "author": {
+    "name": "selecao13",
+    "url": "https://github.com/selecao13"
+  },
+  "license": "See LICENSE.md",
+  "dependencies": {
+    "com.esotericsoftware.spine.spine-csharp": "4.2.0",
+    "com.esotericsoftware.spine.spine-unity": "4.2.0",
+    "com.unity.render-pipelines.universal": "16.0.0"
+  },
+  "samples": [
+    {
+      "displayName": "SpineBoy Example",
+      "description": "A scene that spawns instances of the spineboy skeleton using baked VAT data.",
+      "path": "Samples~/SpineBoy"
+    }
+  ]
+}
