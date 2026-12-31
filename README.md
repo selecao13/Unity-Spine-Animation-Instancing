@@ -1,26 +1,35 @@
-# Spine Unity GPU instancing  
-## Description
-A unity library for spine gpu instancing animation baking  and runtime\
-Unity Version: 2022.3.20.f1c1\
-Spine Version: 4.1
+# Spine Unity GPU instancing
 
+## Description
+A unity library for spine GPU instancing animation baking and runtime (VAT - Vertex Animation Texture).\
+Unity Version: 2023.2.20f1c1\
+Spine Version: 4.2
 
 ## Spine Features Supported
-✅ Support Bone Animation \
-✅ Support Attachment Active\
-✅ Support Attachment Sequence \
-✅ Support Vertext Color   
-✅ Get Bone Position
+✅ Vertex Animation Texture (VAT) - vertex positions baked per frame
+✅ Attachment visibility (hidden attachments shrink out through the visibility channel)
+✅ Attachment Sequence (UV animation)
+✅ Vertex Color animation
+✅ Animation Events
+✅ Animation Mixing (default mix duration is configured on the baked `SkeletonInstancingDataAsset`)
+✅ Attack bone data (`attack` bone world transform per frame, `GetBoneTransform` / `GetBoneWorldPos` etc.)
+✅ Physics Constraint baking (warm-up + loop closure, configurable in the baking window)
+✅ Optional DepthOnly rendering (`SkeletonInstancing.forceRenderDepth`, drawn by `SpineInstancingDepthFeature`)
 
 Anything others not support yet
 
 ## How To Use
-+ Selectc a sekelton data asset then bake skeleton instancing data
++ Select a skeleton data asset then bake skeleton instancing data
 ![alt text](https://github.com/selecao13/Unity-Spine-Animation-Instancing/blob/master/Doc/3b0fda9ba3fdc9f0e3a929740c24f333.png)
 
-+ Drag baked data to hirachy or scene window\
++ Drag baked data to hierarchy or scene window
  ![alt text](https://github.com/selecao13/Unity-Spine-Animation-Instancing/blob/master/Doc/image.png)
  ![alt text](https://github.com/selecao13/Unity-Spine-Animation-Instancing/blob/master/Doc/image-1.png)
 
++ Instances keep their own `MeshRenderer` and are batched by the engine's GPU instancing (shared material + `MaterialPropertyBlock`); no extra batch renderer is required.
+
++ Optional depth rendering: add `SpineInstancingDepthFeature` to the URP Renderer asset (Renderer Features) and enable `Force Render Depth` on the `SkeletonInstancing` components that should draw depth. The feature draws the `SpineDepthOnly` pass of the `Spine/Skeleton-Instancing` shader (alpha clip threshold 0.8) only for renderers whose `renderingLayerMask` has bit 31 set (`SkeletonInstancing.DepthRenderingLayerMask`). If your project uses that rendering layer bit for something else, change `DepthRenderingLayerMask` accordingly. For custom SRPs, execute an equivalent `DrawRenderers` with `ShaderTagId("SpineDepthOnly")` filtered by the same rendering layer mask.
+
 ## Notice
-Transparent instancing objects could easily break instancing because other transparent objects cause blocking during rendering.I Suggest to use opaque or alphatest for instancing objects and srp bacher for transparent obejct.Also you can use DrawMeshInstancedor batch render group to impove perfomance.
++ Baking data format changed to VAT (`_AnimTex` / `_VertColorTex` / `_UVTex`): assets baked by older versions must be re-baked.
++ Transparent instancing objects could easily break instancing because other transparent objects cause blocking during rendering.I Suggest to use opaque or alphatest for instancing objects and srp bacher for transparent obejct.Also you can use DrawMeshInstancedor batch render group to impove perfomance.
