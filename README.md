@@ -10,7 +10,7 @@ Spine Version: 4.2
 ## Installation
 This repository is a Unity Package Manager (UPM) package. Install it through **Window > Package Manager > + > Add package from git URL...**.
 
-Requires Unity 2023.2+ (URP 16) and Spine 4.2. Spine is not on the Unity registry, so add the Spine Git packages first:
+Requires Unity 2022.3+ (URP 14 or newer, tested with Unity 2023.2 / URP 16) and Spine 4.2. Spine is not on the Unity registry, so add the Spine Git packages first:
 
 1. Add Spine 4.2:
    - `https://github.com/EsotericSoftware/spine-runtimes.git?path=spine-csharp/src#4.2`

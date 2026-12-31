@@ -10,7 +10,7 @@ Spine 版本：4.2
 ## 安装
 本仓库是一个 Unity Package Manager（UPM）包，请通过 **Window > Package Manager > + > Add package from git URL...** 安装。
 
-需要 Unity 2023.2+（URP 16）和 Spine 4.2。Spine 不在 Unity 官方源中，请先添加 Spine 的 Git 包：
+需要 Unity 2022.3+（URP 14 或更高，已在 Unity 2023.2 / URP 16 测试）和 Spine 4.2。Spine 不在 Unity 官方源中，请先添加 Spine 的 Git 包：
 
 1. 添加 Spine 4.2：
    - `https://github.com/EsotericSoftware/spine-runtimes.git?path=spine-csharp/src#4.2`
