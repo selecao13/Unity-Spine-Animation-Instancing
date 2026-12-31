@@ -57,6 +57,71 @@ Anything others not support yet
 
 + Bone transform baking is opt-in: open the baking window and tick the bones you need under `Bake Bones` (multi-select). Nothing is baked if no bone is ticked; `SkeletonInstancingData.GetBoneCount()` returns 0 and `GetBoneTransform(boneName)` reports that the bone is not baked. Each ticked bone stores its setup-pose bind pose in `bonesData` and its per-frame local matrix (6 floats per frame) in the animation data, queried with the global frame index (`animation.frameOffset + localFrame`, e.g. `SkeletonInstancing.GetBoneTransform(boneName)` uses the current frame).
 
+## Animation Events and Bone Queries
+
+`SkeletonInstancing.animationSate` plays baked clips per instance (a lightweight state machine; no `SkeletonAnimation` component). `SetAnimation` returns a `TrackEntry` — subscribe to its events right after the call. Baked bones are queried through `SkeletonInstancing`.
+
+```csharp
+using Spine.Instancing;
+using UnityEngine;
+
+public class SpineInstancingExample : MonoBehaviour
+{
+    [Tooltip("A bone ticked under Bake Bones in the baking window")]
+    public string boneName = "hand_r";
+
+    SkeletonInstancing m_skeleton;
+    TrackEntry m_entry;
+
+    void Start()
+    {
+        m_skeleton = GetComponent<SkeletonInstancing>();
+
+        m_entry = m_skeleton.animationSate.SetAnimation("run", true);
+        if (m_entry == null)
+            return; // animation not found or invalid
+
+        m_entry.Start += OnStart;
+        m_entry.Interrupt += OnInterrupt;
+        m_entry.End += OnEnd;
+        m_entry.Complete += OnComplete; // fired when the animation reaches its end
+        m_entry.Event += OnEvent;       // Spine animation events
+    }
+
+    void Update()
+    {
+        if (m_entry == null || m_skeleton.instanceData.GetBoneCount() == 0)
+            return; // no bone was baked
+
+        // Current frame: world position / rotation / matrix (flipX applied)
+        Vector3 pos = m_skeleton.GetBoneWorldPos(boneName);
+        float rot = m_skeleton.GetBoneWorldRot(boneName);
+        Vector3 scale = m_skeleton.GetBoneWorldScale(boneName);
+        Matrix4x4 worldMatrix = m_skeleton.GetBoneTransform(boneName);
+
+        // Any frame of the current animation: global frame = animation.frameOffset + localFrame
+        int frame = (int)m_entry.curFrame;
+        Matrix4x4 localMatrix = m_skeleton.instanceData.GetBoneLocalTransform(boneName, frame, m_skeleton.flipX);
+        Vector3 localPos = m_skeleton.instanceData.GetBoneWorldPos(boneName, frame);
+    }
+
+    void OnStart(TrackEntry entry) => Debug.Log($"Start: {entry.animation.name}");
+    void OnInterrupt(TrackEntry entry) => Debug.Log($"Interrupt: {entry.animation.name}");
+    void OnEnd(TrackEntry entry) => Debug.Log($"End: {entry.animation.name}");
+    void OnComplete(TrackEntry entry) => Debug.Log($"Complete: {entry.animation.name}");
+
+    void OnEvent(TrackEntry entry, AnimationEvent e)
+    {
+        Debug.Log($"Event '{e.name}' on '{entry.animation.name}' at {e.time}s: int={e.intValue} float={e.floatValue} string={e.stringValue}");
+    }
+}
+```
+
+- `GetBoneTransform(boneName)` = `transform.localToWorldMatrix * localBoneMatrix` (with `flipX`), so it is in world space; `GetBoneWorldPos` / `GetBoneWorldRot` / `GetBoneWorldScale` are derived from it.
+- `instanceData.GetBoneLocalTransform(boneName, frame)` is the bone matrix inside the skeleton (no object transform); `instanceData.GetBoneWorldPos(boneName, frame)` is the bone position inside the skeleton and does not apply `flipX`.
+- `frame` is the global frame index `animation.frameOffset + localFrame`; `entry.curFrame` is the current one.
+- If the bone was not ticked when baking, `GetBoneCount()` is 0 and `GetBoneTransform` logs "Bone is not baked".
+
 ## Optional Depth Rendering
 Some Spine animations change the draw order of attachments (e.g. a weapon or effect moving in front of / behind the body). In a single instanced draw call every vertex shares the same sorting order, so the attachment order cannot follow the animation — unless depth is written first and the colour pass depth-tests against it. Drawing depth before transparent instances also keeps their instanced draw order intact; otherwise other transparent objects interleaved between them break GPU instancing batches.
 

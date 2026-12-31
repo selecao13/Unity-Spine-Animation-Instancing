@@ -57,6 +57,71 @@ Spine 版本：4.2
 
 + 骨骼变换烘焙是可选的：打开烘焙窗口，在 `Bake Bones` 下勾选需要的骨骼（可多选）。若未勾选任何骨骼，则不烘焙骨骼数据；`SkeletonInstancingData.GetBoneCount()` 返回 0，`GetBoneTransform(boneName)` 会提示该骨骼未烘焙。每个勾选的骨骼会在 `bonesData` 中保存其 setup 姿态的 bind pose，并在动画数据中保存逐帧局部矩阵（每帧 6 个 float），通过全局帧索引查询（`animation.frameOffset + localFrame`，例如 `SkeletonInstancing.GetBoneTransform(boneName)` 使用当前帧）。
 
+## 动画事件与获取骨骼
+
+`SkeletonInstancing.animationSate` 按实例播放烘焙好的动画片段（轻量状态机，不需要 `SkeletonAnimation` 组件）。`SetAnimation` 返回一个 `TrackEntry`，应在调用后立即订阅它的事件；烘焙好的骨骼通过 `SkeletonInstancing` 查询。
+
+```csharp
+using Spine.Instancing;
+using UnityEngine;
+
+public class SpineInstancingExample : MonoBehaviour
+{
+    [Tooltip("烘焙窗口 Bake Bones 中勾选过的骨骼名")]
+    public string boneName = "hand_r";
+
+    SkeletonInstancing m_skeleton;
+    TrackEntry m_entry;
+
+    void Start()
+    {
+        m_skeleton = GetComponent<SkeletonInstancing>();
+
+        m_entry = m_skeleton.animationSate.SetAnimation("run", true);
+        if (m_entry == null)
+            return; // 找不到动画或动画无效
+
+        m_entry.Start += OnStart;
+        m_entry.Interrupt += OnInterrupt;
+        m_entry.End += OnEnd;
+        m_entry.Complete += OnComplete; // 动画播放到结尾时触发
+        m_entry.Event += OnEvent;       // Spine 动画事件
+    }
+
+    void Update()
+    {
+        if (m_entry == null || m_skeleton.instanceData.GetBoneCount() == 0)
+            return; // 烘焙时没有勾选骨骼
+
+        // 当前帧：世界空间位置 / 旋转 / 缩放 / 矩阵（已应用 flipX）
+        Vector3 pos = m_skeleton.GetBoneWorldPos(boneName);
+        float rot = m_skeleton.GetBoneWorldRot(boneName);
+        Vector3 scale = m_skeleton.GetBoneWorldScale(boneName);
+        Matrix4x4 worldMatrix = m_skeleton.GetBoneTransform(boneName);
+
+        // 任意帧：全局帧索引 = animation.frameOffset + localFrame
+        int frame = (int)m_entry.curFrame;
+        Matrix4x4 localMatrix = m_skeleton.instanceData.GetBoneLocalTransform(boneName, frame, m_skeleton.flipX);
+        Vector3 localPos = m_skeleton.instanceData.GetBoneWorldPos(boneName, frame);
+    }
+
+    void OnStart(TrackEntry entry) => Debug.Log($"Start: {entry.animation.name}");
+    void OnInterrupt(TrackEntry entry) => Debug.Log($"Interrupt: {entry.animation.name}");
+    void OnEnd(TrackEntry entry) => Debug.Log($"End: {entry.animation.name}");
+    void OnComplete(TrackEntry entry) => Debug.Log($"Complete: {entry.animation.name}");
+
+    void OnEvent(TrackEntry entry, AnimationEvent e)
+    {
+        Debug.Log($"Event '{e.name}' on '{entry.animation.name}' at {e.time}s: int={e.intValue} float={e.floatValue} string={e.stringValue}");
+    }
+}
+```
+
+- `GetBoneTransform(boneName)` = `transform.localToWorldMatrix * 骨架内部骨骼矩阵`（已应用 `flipX`），结果在世界空间；`GetBoneWorldPos` / `GetBoneWorldRot` / `GetBoneWorldScale` 都由它得出。
+- `instanceData.GetBoneLocalTransform(boneName, frame)` 是骨骼在骨架内部的矩阵（不含物体变换）；`instanceData.GetBoneWorldPos(boneName, frame)` 是骨骼在骨架内部的位置，不应用 `flipX`。
+- `frame` 是全局帧索引 `animation.frameOffset + localFrame`，`entry.curFrame` 为当前帧。
+- 如果烘焙时没有勾选该骨骼，`GetBoneCount()` 为 0，调用 `GetBoneTransform` 会输出 "Bone is not baked" 日志。
+
 ## 可选的深度渲染
 有些 Spine 动画会修改 attachment 的渲染顺序（例如武器或特效移到身体前面/后面）。在合批的单个实例化 draw call 中所有顶点共享同一个排序值，attachment 的顺序无法跟随动画变化，只有先写入深度、让颜色 Pass 再做深度测试，才能保证 attachment 的渲染顺序正确。此外，先渲染 depth 还能避免透明渲染顺序打破合批：如果透明物体穿插在其他透明物体之间渲染，GPU instancing 的批次会被打断。
 
