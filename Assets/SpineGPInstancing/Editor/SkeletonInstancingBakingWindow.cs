@@ -29,12 +29,14 @@ namespace Spine.Instancing
 		public string skinToBake = "default";
 
 		// Settings
-		//bool bakeAnimations = false;
-		//bool bakeIK = true;
 		bool flipX = false;
 		bool flipY = false;
 		int  bakeFPS = 30;
-		//SendMessageOptions bakeEventOptions;
+		float slotZSpacing = InstacingMeshGenerator.Settings.DefaultZSpacing;
+		bool bakePhysics = true;
+		bool showPhysicsSettings = true;
+		SkeletonInstancingPhysicsBakeSettings physicsBakeSettings;
+		PhysicsBakeSettings physicsSettings = new PhysicsBakeSettings();
 
 		SerializedObject so;
 		Skin bakeSkin;
@@ -103,6 +105,42 @@ namespace Spine.Instancing
 				flipX = EditorGUILayout.Toggle("FlipX", flipX);
 				flipY = EditorGUILayout.Toggle("FlipY", flipY);
 				bakeFPS = EditorGUILayout.IntField("Bake FPS", bakeFPS);
+				slotZSpacing = EditorGUILayout.Slider(new GUIContent("Slot Z Spacing", "相邻 slot 之间的 Z 轴距离。通常使用负值，避免绘制顺序相同的网格发生深度冲突。"), slotZSpacing, -0.1f, 0f);
+				if (skeletonData.PhysicsConstraints.Count > 0)
+				{
+					bakePhysics = EditorGUILayout.Toggle(new GUIContent("Bake Physics", "烘焙时是否推进 Spine 动力学（物理约束）。关闭后约束不参与烘焙。"), bakePhysics);
+					if (bakePhysics)
+					{
+						showPhysicsSettings = EditorGUILayout.Foldout(showPhysicsSettings, "Physics Loop Settings", true);
+						if (showPhysicsSettings)
+						{
+							using (new SpineInspectorUtility.IndentScope())
+							{
+								EditorGUI.BeginChangeCheck();
+								physicsBakeSettings = (SkeletonInstancingPhysicsBakeSettings)EditorGUILayout.ObjectField("Physics Bake Settings", physicsBakeSettings, typeof(SkeletonInstancingPhysicsBakeSettings), false);
+								if (EditorGUI.EndChangeCheck() && physicsBakeSettings != null
+									&& physicsBakeSettings.defaults == null)
+								{
+									physicsBakeSettings.defaults = physicsSettings;
+									EditorUtility.SetDirty(physicsBakeSettings);
+								}
+								if (physicsBakeSettings != null)
+								{
+									EditorGUILayout.HelpBox("已指定 Physics Bake Settings 资源：使用资源中的默认值/按动画覆盖，下面的参数不生效。", MessageType.Info);
+								}
+								else
+								{
+									physicsSettings.minWarmupLoops = EditorGUILayout.IntSlider(new GUIContent("Min Warm-up loops", "记录前连续播放动画的最少循环数。"), physicsSettings.minWarmupLoops, 1, 64);
+									physicsSettings.maxWarmupLoops = EditorGUILayout.IntSlider(new GUIContent("Max Warm-up loops", "预热循环上限；物理状态收敛后提前结束。"), physicsSettings.maxWarmupLoops, physicsSettings.minWarmupLoops, 64);
+									physicsSettings.convergenceEpsilon = EditorGUILayout.FloatField(new GUIContent("Converge epsilon", "相邻两轮预热在首帧处骨骼世界坐标的最大变化小于该值时视为收敛。"), physicsSettings.convergenceEpsilon);
+									physicsSettings.seamBlendSeconds = EditorGUILayout.Slider(new GUIContent("Seam blend (s)", "循环闭合修正的时长；把末尾若干帧的物理偏移平滑过渡回首帧。"), physicsSettings.seamBlendSeconds, 0f, 1f);
+									physicsSettings.enableLoopClosure = EditorGUILayout.Toggle(new GUIContent("Enable Loop Closure", "关闭后只做预热，不收敛的资产回绕处仍会跳变。"), physicsSettings.enableLoopClosure);
+									physicsSettings.logDiagnostics = EditorGUILayout.Toggle(new GUIContent("Log Diagnostics", "烘焙时打印预热残余与闭合修正量。"), physicsSettings.logDiagnostics);
+								}
+							}
+						}
+					}
+				}
 			}
 
 			if (!string.IsNullOrEmpty(skinToBake) && UnityEngine.Event.current.type == EventType.Repaint)
@@ -123,19 +161,19 @@ namespace Spine.Instancing
 
 				if (SpineInspectorUtility.LargeCenteredButton(new GUIContent(string.Format("Bake Skeleton with Skin ({0})", (bakeSkin == null ? "default" : bakeSkin.Name)), prefabIcon)))
 				{
-					SkeletonInstancingBaker.Bake(skeletonDataAsset, new ExposedList<Skin>(new[] { bakeSkin }), bakeFPS,flipX,flipY);
+					SkeletonInstancingBaker.Bake(skeletonDataAsset, new ExposedList<Skin>(new[] { bakeSkin }), bakeFPS, flipX, flipY, bakePhysics: bakePhysics, physicsSettings: physicsBakeSettings, slotZSpacing: slotZSpacing);
 				}
 
 				if (SpineInspectorUtility.LargeCenteredButton(new GUIContent(string.Format("Bake All ({0} skins)", skeletonData.Skins.Count), prefabIcon)))
 				{
-					SkeletonInstancingBaker.Bake(skeletonDataAsset, skeletonData.Skins, bakeFPS,flipX,flipY);
+					SkeletonInstancingBaker.Bake(skeletonDataAsset, skeletonData.Skins, bakeFPS, flipX, flipY, bakePhysics: bakePhysics, physicsSettings: physicsBakeSettings, slotZSpacing: slotZSpacing);
 				}
 			}
 			else
 			{
 				if (SpineInspectorUtility.LargeCenteredButton(new GUIContent("Bake Skeleton", prefabIcon)))
 				{
-					SkeletonInstancingBaker.Bake(skeletonDataAsset, new ExposedList<Skin>(new[] { bakeSkin }), bakeFPS,flipX, flipY);
+					SkeletonInstancingBaker.Bake(skeletonDataAsset, new ExposedList<Skin>(new[] { bakeSkin }), bakeFPS, flipX, flipY, bakePhysics: bakePhysics, physicsSettings: physicsBakeSettings, slotZSpacing: slotZSpacing);
 				}
 			}
 		}
