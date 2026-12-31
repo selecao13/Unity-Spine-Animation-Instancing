@@ -32,15 +32,15 @@ Or add them to `Packages/manifest.json`:
 ```
 
 ## Spine Features Supported
-✅ Vertex Animation Texture (VAT) - vertex positions baked per frame
-✅ Attachment visibility (hidden attachments shrink out through the visibility channel)
-✅ Attachment Sequence (UV animation)
-✅ Vertex Color animation
-✅ Animation Events
-✅ Animation Mixing (default mix duration is configured on the baked `SkeletonInstancingDataAsset`)
-✅ Configurable baked bones (multi-select bone list in the baking window "Bake Bones" foldout; per-frame bone transforms queried by name or index via `GetBoneTransform` / `GetBoneWorldPos` / `GetBoneLocalTransform`)
-✅ Physics Constraint baking (warm-up + loop closure, configurable in the baking window)
-✅ Optional DepthOnly rendering (`SkeletonInstancing.forceRenderDepth`, drawn by `SpineInstancingDepthFeature`)
+- ✅ Vertex Animation Texture (VAT) - vertex positions baked per frame
+- ✅ Attachment visibility (hidden attachments shrink out through the visibility channel)
+- ✅ Attachment Sequence (UV animation)
+- ✅ Vertex Color animation
+- ✅ Animation Events
+- ✅ Animation Mixing (default mix duration is configured on the baked `SkeletonInstancingDataAsset`)
+- ✅ Configurable baked bones (multi-select bone list in the baking window "Bake Bones" foldout; per-frame bone transforms queried by name or index via `GetBoneTransform` / `GetBoneWorldPos` / `GetBoneLocalTransform`)
+- ✅ Physics Constraint baking (warm-up + loop closure, configurable in the baking window)
+- ✅ Optional DepthOnly rendering (`SkeletonInstancing.forceRenderDepth`, drawn by `SpineInstancingDepthFeature`)
 
 Anything others not support yet
 
@@ -50,8 +50,8 @@ Anything others not support yet
 ![Bake skeleton instancing data](Doc/3b0fda9ba3fdc9f0e3a929740c24f333.png)
 
 + Drag baked data to hierarchy or scene window
- ![Baked data asset](Doc/image.png)
- ![Instancing data in scene](Doc/image-1.png)
+![Baked data asset](Doc/image.png)
+![Instancing data in scene](Doc/image-1.png)
 
 + Instances keep their own `MeshRenderer` and are batched by the engine's GPU instancing (shared material + `MaterialPropertyBlock`); no extra batch renderer is required.
 

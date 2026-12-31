@@ -32,15 +32,15 @@ Spine 版本：4.2
 ```
 
 ## 支持的 Spine 特性
-✅ 顶点动画纹理（VAT）——逐帧烘焙顶点位置
-✅ 附件可见性（隐藏的附件通过可见性通道收缩隐藏）
-✅ 附件序列帧（Attachment Sequence，UV 动画）
-✅ 顶点色动画
-✅ 动画事件（Animation Events）
-✅ 动画混合（默认混合时长在烘焙出的 `SkeletonInstancingDataAsset` 上配置）
-✅ 可配置的骨骼烘焙（在烘焙窗口的 "Bake Bones" 折叠栏中多选骨骼；逐帧骨骼变换可通过 `GetBoneTransform` / `GetBoneWorldPos` / `GetBoneLocalTransform` 按名称或索引查询）
-✅ 物理约束烘焙（预热 + 循环闭合，可在烘焙窗口中配置）
-✅ 可选的 DepthOnly 渲染（`SkeletonInstancing.forceRenderDepth`，由 `SpineInstancingDepthFeature` 绘制）
+- ✅ 顶点动画纹理（VAT）——逐帧烘焙顶点位置
+- ✅ 附件可见性（隐藏的附件通过可见性通道收缩隐藏）
+- ✅ 附件序列帧（Attachment Sequence，UV 动画）
+- ✅ 顶点色动画
+- ✅ 动画事件（Animation Events）
+- ✅ 动画混合（默认混合时长在烘焙出的 `SkeletonInstancingDataAsset` 上配置）
+- ✅ 可配置的骨骼烘焙（在烘焙窗口的 "Bake Bones" 折叠栏中多选骨骼；逐帧骨骼变换可通过 `GetBoneTransform` / `GetBoneWorldPos` / `GetBoneLocalTransform` 按名称或索引查询）
+- ✅ 物理约束烘焙（预热 + 循环闭合，可在烘焙窗口中配置）
+- ✅ 可选的 DepthOnly 渲染（`SkeletonInstancing.forceRenderDepth`，由 `SpineInstancingDepthFeature` 绘制）
 
 其他特性暂不支持
 
@@ -50,8 +50,8 @@ Spine 版本：4.2
 ![烘焙骨骼实例化数据](Doc/3b0fda9ba3fdc9f0e3a929740c24f333.png)
 
 + 将烘焙好的数据拖到 Hierarchy 或 Scene 窗口
- ![烘焙出的数据资源](Doc/image.png)
- ![场景中的实例化数据](Doc/image-1.png)
+![烘焙出的数据资源](Doc/image.png)
+![场景中的实例化数据](Doc/image-1.png)
 
 + 每个实例保留自己的 `MeshRenderer`，由引擎的 GPU instancing 合批（共享材质 + `MaterialPropertyBlock`），不需要额外的批处理渲染器。
 
