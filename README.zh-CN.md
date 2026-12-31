@@ -45,6 +45,7 @@ Spine 版本：4.2
 其他特性暂不支持
 
 ## 使用方法
+
 + 选中 SkeletonDataAsset，然后烘焙骨骼实例化数据
 ![烘焙骨骼实例化数据](Doc/3b0fda9ba3fdc9f0e3a929740c24f333.png)
 
@@ -68,4 +69,5 @@ Spine 版本：4.2
 对于自定义 SRP，请用相同的渲染层掩码，执行等价的 `DrawRenderers` 并指定 `ShaderTagId("SpineDepthOnly")`。
 
 ## 注意事项
+
 + 烘焙数据格式已更改为 VAT（`_AnimTex` / `_VertColorTex` / `_UVTex`）：旧版本烘焙的资源必须重新烘焙。

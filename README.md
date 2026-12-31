@@ -45,6 +45,7 @@ Or add them to `Packages/manifest.json`:
 Anything others not support yet
 
 ## How To Use
+
 + Select a skeleton data asset then bake skeleton instancing data
 ![Bake skeleton instancing data](Doc/3b0fda9ba3fdc9f0e3a929740c24f333.png)
 
@@ -68,4 +69,5 @@ How to use it:
 For custom SRPs, execute an equivalent `DrawRenderers` with `ShaderTagId("SpineDepthOnly")` filtered by the same rendering layer mask.
 
 ## Notice
+
 + Baking data format changed to VAT (`_AnimTex` / `_VertColorTex` / `_UVTex`): assets baked by older versions must be re-baked.
